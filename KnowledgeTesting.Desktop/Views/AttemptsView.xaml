@@ -1,0 +1,21 @@
+<UserControl x:Class="KnowledgeTesting.Desktop.Views.AttemptsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,24">
+            <TextBlock x:Name="TitleText" Style="{StaticResource Title}" />
+            <TextBlock x:Name="SubtitleText" Style="{StaticResource Secondary}" Margin="0,4,0,0" />
+        </StackPanel>
+        <TextBlock x:Name="ErrorText" DockPanel.Dock="Top" Style="{StaticResource ErrorText}" Margin="0,0,0,16" Visibility="Collapsed" />
+        <TextBlock x:Name="EmptyText" DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="Пока нет ни одной попытки" Visibility="Collapsed" />
+        <DataGrid x:Name="Grid">
+            <DataGrid.Columns>
+                <DataGridTextColumn x:Name="StudentColumn" Header="Студент" Binding="{Binding StudentName}" Width="*" />
+                <DataGridTextColumn Header="Тест" Binding="{Binding TestTitle}" Width="1.2*" />
+                <DataGridTextColumn Header="Верных" Binding="{Binding ResultText}" Width="100" />
+                <DataGridTextColumn Header="Процент" Binding="{Binding PercentText}" Width="100" />
+                <DataGridTextColumn Header="Дата" Binding="{Binding DateText}" Width="160" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>
