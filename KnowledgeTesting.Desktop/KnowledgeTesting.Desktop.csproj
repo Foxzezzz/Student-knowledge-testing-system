@@ -6,8 +6,9 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <RootNamespace>KnowledgeTesting.Desktop</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../KnowledgeTesting.Core/KnowledgeTesting.Core.csproj" />
+    <Resource Include="Fonts\*.ttf" />
   </ItemGroup>
 </Project>
