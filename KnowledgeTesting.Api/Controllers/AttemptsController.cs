@@ -97,16 +97,21 @@ public class AttemptsController : ControllerBase
     [Authorize(Roles = Roles.Teacher)]
     public async Task<ActionResult<List<TestStatsDto>>> GetStats()
     {
-        var rows = await db.Attempts
-            .GroupBy(attempt => new { attempt.TestId, attempt.Test!.Title })
-            .Select(group => new TestStatsDto(
-                group.Key.TestId,
-                group.Key.Title,
-                group.Count(),
-                group.Average(attempt => attempt.Percentage),
-                group.Max(attempt => attempt.Percentage)))
-            .OrderBy(item => item.TestId)
+        var grouped = await db.Attempts
+            .GroupBy(attempt => attempt.TestId)
+            .Select(group => new
+            {
+                TestId = group.Key,
+                Attempts = group.Count(),
+                Average = group.Average(attempt => attempt.Percentage),
+                Best = group.Max(attempt => attempt.Percentage)
+            })
             .ToListAsync();
+        var titles = await db.Tests.ToDictionaryAsync(test => test.Id, test => test.Title);
+        var rows = grouped
+            .OrderBy(item => item.TestId)
+            .Select(item => new TestStatsDto(item.TestId, titles.GetValueOrDefault(item.TestId, ""), item.Attempts, item.Average, item.Best))
+            .ToList();
         return rows;
     }
 
