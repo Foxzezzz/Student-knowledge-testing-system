@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: knowledge_testing
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Укажите POSTGRES_PASSWORD в файле .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d knowledge_testing"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Default: Host=db;Port=5432;Database=knowledge_testing;Username=postgres;Password=${POSTGRES_PASSWORD}
+      Jwt__Key: ${JWT_KEY:?Укажите JWT_KEY в файле .env}
+      Seed__Teacher__Login: ${SEED_TEACHER_LOGIN:-}
+      Seed__Teacher__Password: ${SEED_TEACHER_PASSWORD:-}
+      Seed__Teacher__FullName: ${SEED_TEACHER_NAME:-Преподаватель}
+      Seed__Student__Login: ${SEED_STUDENT_LOGIN:-}
+      Seed__Student__Password: ${SEED_STUDENT_PASSWORD:-}
+      Seed__Student__FullName: ${SEED_STUDENT_NAME:-Студент}
+    ports:
+      - "5080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  pgdata:
