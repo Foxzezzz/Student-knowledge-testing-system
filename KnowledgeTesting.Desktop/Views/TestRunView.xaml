@@ -1,0 +1,41 @@
+<UserControl x:Class="KnowledgeTesting.Desktop.Views.TestRunView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="True" PreviewKeyDown="UserControl_PreviewKeyDown">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MaxWidth="760" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,32" Grid.Column="0">
+            <Grid Margin="0,0,0,12">
+                <TextBlock x:Name="TestTitleText" Style="{StaticResource Secondary}" />
+                <TextBlock x:Name="ProgressText" Style="{StaticResource Mono}" HorizontalAlignment="Right" />
+            </Grid>
+            <ProgressBar x:Name="Progress" />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" Grid.Column="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock x:Name="QuestionText" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,24" />
+                <StackPanel x:Name="OptionsPanel" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" Grid.Column="0" Margin="0,16,0,0">
+            <TextBlock x:Name="ErrorText" Style="{StaticResource ErrorText}" VerticalAlignment="Center" Margin="0,0,260,0" Visibility="Collapsed" />
+            <TextBlock x:Name="HintText" Margin="0,0,260,0" TextTrimming="CharacterEllipsis" Style="{StaticResource Muted}" VerticalAlignment="Center"
+                       Text="Цифры выбирают ответ, Enter переходит дальше" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Выйти из теста" Style="{StaticResource GhostButton}" Margin="0,0,8,0" Click="CancelButton_Click" />
+                <Button x:Name="NextButton" Content="Дальше" Style="{StaticResource PrimaryButton}" MinWidth="112" Click="NextButton_Click" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>
