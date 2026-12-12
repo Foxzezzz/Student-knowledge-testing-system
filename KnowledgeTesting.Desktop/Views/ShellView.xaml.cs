@@ -59,8 +59,9 @@ public partial class ShellView : UserControl
     {
         try
         {
-            var details = await App.Api.GetTestAsync(summary.Id);
-            var run = new TestRunView(details);
+            var started = await App.Api.StartAttemptAsync(summary.Id);
+            var details = started.Test;
+            var run = new TestRunView(details, started.AttemptId);
             run.Cancelled += ShowTests;
             run.Finished += result =>
             {
