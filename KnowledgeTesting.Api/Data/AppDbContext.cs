@@ -44,6 +44,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AttemptEntity>(entity =>
         {
             entity.ToTable("attempts");
+            entity.Property(attempt => attempt.TestTitle).HasMaxLength(150);
             entity.HasOne(attempt => attempt.User)
                 .WithMany(user => user.Attempts)
                 .HasForeignKey(attempt => attempt.UserId)
@@ -51,7 +52,7 @@ public class AppDbContext : DbContext
             entity.HasOne(attempt => attempt.Test)
                 .WithMany()
                 .HasForeignKey(attempt => attempt.TestId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(attempt => attempt.UserId);
         });
     }

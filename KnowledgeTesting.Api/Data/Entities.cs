@@ -23,6 +23,10 @@ public class TestEntity
     public string Title { get; set; } = "";
     public string Description { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Архивный тест не отображается и недоступен для прохождения, но его результаты сохраняются.</summary>
+    public bool IsArchived { get; set; }
+
     public List<QuestionEntity> Questions { get; set; } = new();
 }
 
@@ -44,9 +48,18 @@ public class AttemptEntity
     public UserEntity? User { get; set; }
     public int TestId { get; set; }
     public TestEntity? Test { get; set; }
+
+    /// <summary>Название теста на момент начала попытки.</summary>
+    public string TestTitle { get; set; } = "";
+
+    /// <summary>Копия вопросов теста (JSON), по которой проверяется и отображается попытка.</summary>
+    public string QuestionsJson { get; set; } = "[]";
+
+    public DateTime StartedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? FinishedAt { get; set; }
+    public bool IsFinished { get; set; }
     public int Correct { get; set; }
     public int Total { get; set; }
     public double Percentage { get; set; }
     public int[] Answers { get; set; } = Array.Empty<int>();
-    public DateTime FinishedAt { get; set; } = DateTime.UtcNow;
 }
