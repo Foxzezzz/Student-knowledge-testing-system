@@ -2,14 +2,9 @@ using System.ComponentModel.DataAnnotations;
 
 namespace KnowledgeTesting.Api.Models;
 
-public record LoginRequest(
-    [Required, StringLength(50)] string Login,
-    [Required, StringLength(100)] string Password);
+public record LoginRequest([Required] string Login, [Required] string Password);
 
-public record RegisterRequest(
-    [Required, StringLength(50, MinimumLength = 3)] string Login,
-    [Required, StringLength(120, MinimumLength = 3)] string FullName,
-    [Required, StringLength(100, MinimumLength = 6)] string Password);
+public record RegisterRequest([Required] string Login, [Required] string FullName, [Required] string Password);
 
 public record AuthResponse(string Token, int UserId, string Login, string FullName, string Role, DateTime ExpiresAt);
 
@@ -21,9 +16,9 @@ public record TestDto(int Id, string Title, string Description, IReadOnlyList<Qu
 
 public record QuestionEditDto(
     int? Id,
-    [Required, StringLength(500)] string Text,
-    [Required, MinLength(2)] List<string> Options,
-    int CorrectOptionIndex);
+    [Required] string Text,
+    [Required] List<string> Options,
+    [Required] int? CorrectOptionIndex);
 
 public record TestEditDto(
     int Id,
@@ -32,13 +27,21 @@ public record TestEditDto(
     IReadOnlyList<QuestionEditDto> Questions);
 
 public record SaveTestRequest(
-    [Required, StringLength(150, MinimumLength = 3)] string Title,
-    [StringLength(500)] string? Description,
-    [Required, MinLength(1)] List<QuestionEditDto> Questions);
+    [Required] string Title,
+    string? Description,
+    [Required] List<QuestionEditDto> Questions);
+
+public record AttemptStartDto(int AttemptId, TestDto Test);
 
 public record SubmitAttemptRequest([Required] List<int> Answers);
 
-public record AnswerReviewDto(int QuestionId, string QuestionText, int SelectedIndex, int CorrectIndex, bool IsCorrect);
+public record AnswerReviewDto(
+    int QuestionId,
+    string QuestionText,
+    IReadOnlyList<string> Options,
+    int SelectedIndex,
+    int CorrectIndex,
+    bool IsCorrect);
 
 public record AttemptResultDto(
     int AttemptId,
