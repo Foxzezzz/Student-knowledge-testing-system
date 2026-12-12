@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
+using Xunit;
 
 namespace KnowledgeTesting.Tests;
 
