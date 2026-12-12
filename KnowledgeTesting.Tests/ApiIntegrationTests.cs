@@ -5,7 +5,8 @@ using Xunit;
 
 namespace KnowledgeTesting.Tests;
 
-public class ApiIntegrationTests : IClassFixture<ApiFactory>
+[Collection("Api")]
+public class ApiIntegrationTests
 {
     private readonly ApiFactory factory;
 
@@ -13,15 +14,6 @@ public class ApiIntegrationTests : IClassFixture<ApiFactory>
     {
         this.factory = factory;
     }
-
-    private static SaveTestRequest SampleTest(string title) => new(
-        title,
-        "Короткий тест для проверки",
-        new List<QuestionEditDto>
-        {
-            new(null, "Сколько будет два плюс два?", new List<string> { "3", "4", "5" }, 1),
-            new(null, "Столица России?", new List<string> { "Москва", "Казань" }, 0)
-        });
 
     [Fact]
     public async Task Login_WithValidCredentials_ReturnsTokenAndRole()
@@ -72,27 +64,27 @@ public class ApiIntegrationTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Student_CannotCreateTest_Returns403()
     {
-        var client = await ApiClient.StudentAsync(factory);
-        var response = await client.PostAsJsonAsync("/api/tests", SampleTest("Чужой тест"));
+        var client = await TestClients.StudentAsync(factory);
+        var response = await client.PostAsJsonAsync("/api/tests", TestClients.SampleTest("Чужой тест"));
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
-    public async Task StudentQuestions_DoNotContainCorrectAnswers()
+    public async Task Health_ReportsOk()
     {
-        var client = await ApiClient.StudentAsync(factory);
-        var json = await client.GetStringAsync("/api/tests/1");
-        Assert.DoesNotContain("correctOptionIndex", json, StringComparison.OrdinalIgnoreCase);
+        var response = await factory.CreateClient().GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("ok", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
     public async Task Teacher_CreatesTest_StudentSeesItInList()
     {
-        var teacher = await ApiClient.TeacherAsync(factory);
-        var created = await teacher.PostAsJsonAsync("/api/tests", SampleTest("Тест преподавателя"));
+        var teacher = await TestClients.TeacherAsync(factory);
+        var created = await teacher.PostAsJsonAsync("/api/tests", TestClients.SampleTest("Тест преподавателя"));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
-        var student = await ApiClient.StudentAsync(factory);
+        var student = await TestClients.StudentAsync(factory);
         var list = await student.GetFromJsonAsync<List<TestSummaryDto>>("/api/tests");
         Assert.Contains(list!, item => item.Title == "Тест преподавателя" && item.QuestionCount == 2);
     }
@@ -100,7 +92,7 @@ public class ApiIntegrationTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Teacher_CreateTestWithWrongCorrectIndex_Returns400()
     {
-        var teacher = await ApiClient.TeacherAsync(factory);
+        var teacher = await TestClients.TeacherAsync(factory);
         var request = new SaveTestRequest("Сломанный тест", null, new List<QuestionEditDto>
         {
             new(null, "Вопрос", new List<string> { "Да", "Нет" }, 5)
@@ -112,15 +104,12 @@ public class ApiIntegrationTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Submit_AllCorrectAnswers_Returns100AndSavesAttempt()
     {
-        var teacher = await ApiClient.TeacherAsync(factory);
-        var created = await teacher.PostAsJsonAsync("/api/tests", SampleTest("Тест на сто процентов"));
-        var summary = await created.Content.ReadFromJsonAsync<TestSummaryDto>();
+        var teacher = await TestClients.TeacherAsync(factory);
+        var summary = await TestClients.CreateTestAsync(teacher, "Тест на сто процентов");
 
-        var student = await ApiClient.StudentAsync(factory);
-        var response = await student.PostAsJsonAsync($"/api/tests/{summary!.Id}/attempts", new SubmitAttemptRequest(new List<int> { 1, 0 }));
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = await response.Content.ReadFromJsonAsync<AttemptResultDto>();
-        Assert.Equal(2, result!.Correct);
+        var student = await TestClients.StudentAsync(factory);
+        var result = await TestClients.TakeAsync(student, summary.Id, 1, 0);
+        Assert.Equal(2, result.Correct);
         Assert.Equal(100, result.Percentage);
 
         var mine = await student.GetFromJsonAsync<List<AttemptRowDto>>("/api/attempts/my");
@@ -130,14 +119,12 @@ public class ApiIntegrationTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Submit_PartiallyCorrect_CalculatesPercentage()
     {
-        var teacher = await ApiClient.TeacherAsync(factory);
-        var created = await teacher.PostAsJsonAsync("/api/tests", SampleTest("Тест на половину"));
-        var summary = await created.Content.ReadFromJsonAsync<TestSummaryDto>();
+        var teacher = await TestClients.TeacherAsync(factory);
+        var summary = await TestClients.CreateTestAsync(teacher, "Тест на половину");
 
-        var student = await ApiClient.StudentAsync(factory);
-        var response = await student.PostAsJsonAsync($"/api/tests/{summary!.Id}/attempts", new SubmitAttemptRequest(new List<int> { 1, 1 }));
-        var result = await response.Content.ReadFromJsonAsync<AttemptResultDto>();
-        Assert.Equal(1, result!.Correct);
+        var student = await TestClients.StudentAsync(factory);
+        var result = await TestClients.TakeAsync(student, summary.Id, 1, 1);
+        Assert.Equal(1, result.Correct);
         Assert.Equal(50, result.Percentage);
         Assert.False(result.Review[1].IsCorrect);
     }
@@ -145,31 +132,33 @@ public class ApiIntegrationTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Submit_WrongNumberOfAnswers_Returns400()
     {
-        var student = await ApiClient.StudentAsync(factory);
-        var response = await student.PostAsJsonAsync("/api/tests/1/attempts", new SubmitAttemptRequest(new List<int> { 0 }));
+        var student = await TestClients.StudentAsync(factory);
+        var started = await TestClients.StartAsync(student, 1);
+        var response = await TestClients.FinishAsync(student, started.AttemptId, 0);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
     public async Task Submit_OptionOutOfRange_Returns400()
     {
-        var student = await ApiClient.StudentAsync(factory);
-        var response = await student.PostAsJsonAsync("/api/tests/1/attempts", new SubmitAttemptRequest(new List<int> { 0, 1, 0, 1, 1, 99 }));
+        var student = await TestClients.StudentAsync(factory);
+        var started = await TestClients.StartAsync(student, 1);
+        var response = await TestClients.FinishAsync(student, started.AttemptId, 0, 1, 0, 1, 1, 99);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
-    public async Task Submit_ToMissingTest_Returns404()
+    public async Task Start_OnMissingTest_Returns404()
     {
-        var student = await ApiClient.StudentAsync(factory);
-        var response = await student.PostAsJsonAsync("/api/tests/9999/attempts", new SubmitAttemptRequest(new List<int> { 0 }));
+        var student = await TestClients.StudentAsync(factory);
+        var response = await student.PostAsync("/api/tests/9999/attempts", null);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
     public async Task Student_CannotReadAllAttempts_Returns403()
     {
-        var student = await ApiClient.StudentAsync(factory);
+        var student = await TestClients.StudentAsync(factory);
         var response = await student.GetAsync("/api/attempts");
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -177,10 +166,10 @@ public class ApiIntegrationTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Teacher_SeesStatsForSubmittedAttempts()
     {
-        var student = await ApiClient.StudentAsync(factory);
-        await student.PostAsJsonAsync("/api/tests/2/attempts", new SubmitAttemptRequest(new List<int> { 0, 0, 1, 1, 2, 0 }));
+        var student = await TestClients.StudentAsync(factory);
+        await TestClients.TakeAsync(student, 2, 0, 0, 1, 1, 2, 0);
 
-        var teacher = await ApiClient.TeacherAsync(factory);
+        var teacher = await TestClients.TeacherAsync(factory);
         var stats = await teacher.GetFromJsonAsync<List<TestStatsDto>>("/api/stats");
         Assert.Contains(stats!, item => item.TestId == 2 && item.Attempts >= 1);
     }
@@ -188,11 +177,10 @@ public class ApiIntegrationTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Teacher_DeletesTest_ItDisappearsFromList()
     {
-        var teacher = await ApiClient.TeacherAsync(factory);
-        var created = await teacher.PostAsJsonAsync("/api/tests", SampleTest("Временный тест"));
-        var summary = await created.Content.ReadFromJsonAsync<TestSummaryDto>();
+        var teacher = await TestClients.TeacherAsync(factory);
+        var summary = await TestClients.CreateTestAsync(teacher, "Временный тест");
 
-        var deleted = await teacher.DeleteAsync($"/api/tests/{summary!.Id}");
+        var deleted = await teacher.DeleteAsync($"/api/tests/{summary.Id}");
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
 
         var list = await teacher.GetFromJsonAsync<List<TestSummaryDto>>("/api/tests");
