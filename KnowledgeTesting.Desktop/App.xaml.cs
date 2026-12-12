@@ -25,6 +25,6 @@ public partial class App : Application
         var url = Environment.GetEnvironmentVariable("KT_API_URL");
         if (string.IsNullOrWhiteSpace(url))
             url = "http://localhost:5080";
-        return url.TrimEnd(/) + "/";
+        return url.TrimEnd((char)47) + "/";
     }
 }
