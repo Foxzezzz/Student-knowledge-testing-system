@@ -9,14 +9,16 @@ namespace KnowledgeTesting.Desktop.Views;
 public partial class TestRunView : UserControl
 {
     private readonly TestDetails test;
+    private readonly int attemptId;
     private readonly List<int> answers = new();
     private int index;
     private int selected = -1;
 
-    public TestRunView(TestDetails test)
+    public TestRunView(TestDetails test, int attemptId)
     {
         InitializeComponent();
         this.test = test;
+        this.attemptId = attemptId;
         TestTitleText.Text = test.Title;
         ShowQuestion();
         Loaded += (_, _) => Focus();
@@ -97,7 +99,7 @@ public partial class TestRunView : UserControl
         NextButton.IsEnabled = false;
         try
         {
-            var result = await App.Api.SubmitAttemptAsync(test.Id, answers);
+            var result = await App.Api.FinishAttemptAsync(attemptId, answers);
             Finished?.Invoke(result);
         }
         catch (ApiException ex)
