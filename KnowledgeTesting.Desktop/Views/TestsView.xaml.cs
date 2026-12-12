@@ -59,7 +59,9 @@ public partial class TestsView : UserControl
         if (SummaryOf(sender) is not { } summary)
             return;
 
-        var answer = MessageBox.Show($"Удалить тест «{summary.Title}» вместе с результатами?", "Удаление теста",
+        var answer = MessageBox.Show(
+            $"Удалить тест «{summary.Title}»? Он станет недоступен для прохождения, а результаты студентов сохранятся.",
+            "Удаление теста",
             MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes)
             return;
