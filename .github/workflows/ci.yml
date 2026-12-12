@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: Autotests (API, core, PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      KT_TEST_DB: Host=localhost;Port=5432;Username=postgres;Password=postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - run: dotnet restore KnowledgeTesting.Tests/KnowledgeTesting.Tests.csproj
+      - run: dotnet test KnowledgeTesting.Tests/KnowledgeTesting.Tests.csproj --no-restore --logger "trx;LogFileName=results.trx" --logger "console;verbosity=normal"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: "**/TestResults/*.trx"
+
+  desktop:
+    name: WPF client (build and publish, Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - run: dotnet build KnowledgeTesting.sln -c Release
+      - run: dotnet publish KnowledgeTesting.Desktop/KnowledgeTesting.Desktop.csproj -c Release -r win-x64 --self-contained false -o publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-client-win-x64
+          path: publish
+
+  docker:
+    name: Docker Compose deployment
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unfilled production config must not start
+        run: |
+          cp .env.example .env
+          if docker compose config > /dev/null 2> compose.err; then echo "unfilled .env.example was accepted"; exit 1; fi
+          cat compose.err
+          rm .env
+      - name: Demo passwords are rejected in production mode
+        run: |
+          cp .env.demo.example .env
+          sed -i "s/^SEED_ALLOW_DEMO=.*/SEED_ALLOW_DEMO=false/" .env
+          docker compose up --build -d
+          sleep 40
+          docker compose logs api | tee api-demo-rejected.log
+          grep -q "демонстрационным" api-demo-rejected.log
+          docker compose down -v
+      - name: Build and start (docker compose up --build -d)
+        run: |
+          cp .env.demo.example .env
+          docker compose up --build -d
+          for i in $(seq 1 40); do curl -fsS http://localhost:5080/health > /dev/null && break; sleep 3; done
+          docker compose ps
+          curl -fsS http://localhost:5080/health
+      - name: Scenario and persistence after restart
+        run: |
+          set -euo pipefail
+          API=http://localhost:5080
+          json() { curl -fsS -H "Content-Type: application/json" "$@"; }
+          TEACHER=$(json -X POST $API/api/auth/login -d "{\"login\":\"teacher\",\"password\":\"Teacher#2026\"}" | jq -r .token)
+          STUDENT_LOGIN=ci$(date +%s)
+          STUDENT=$(json -X POST $API/api/auth/register -d "{\"login\":\"$STUDENT_LOGIN\",\"fullName\":\"Student CI\",\"password\":\"secret123\"}" | jq -r .token)
+          SEEDED=$(json -H "Authorization: Bearer $STUDENT" $API/api/tests | jq length)
+          echo "demo tests: $SEEDED"
+          test "$SEEDED" -ge 3
+          TEST_ID=$(json -X POST $API/api/tests -H "Authorization: Bearer $TEACHER" -d "{\"title\":\"Deploy check\",\"description\":\"CI\",\"questions\":[{\"text\":\"2+2?\",\"options\":[\"3\",\"4\"],\"correctOptionIndex\":1}]}" | jq -r .id)
+          ATTEMPT=$(json -X POST $API/api/tests/$TEST_ID/attempts -H "Authorization: Bearer $STUDENT" | jq -r .attemptId)
+          RESULT=$(json -X POST $API/api/attempts/$ATTEMPT/finish -H "Authorization: Bearer $STUDENT" -d "{\"answers\":[1]}")
+          echo "$RESULT" | jq -c "{attemptId, correct, total, percentage}"
+          test "$(echo "$RESULT" | jq .percentage)" = "100"
+          docker compose restart
+          for i in $(seq 1 40); do curl -fsS $API/health > /dev/null && break; sleep 3; done
+          docker compose ps
+          TEACHER=$(json -X POST $API/api/auth/login -d "{\"login\":\"teacher\",\"password\":\"Teacher#2026\"}" | jq -r .token)
+          COUNT=$(json -H "Authorization: Bearer $TEACHER" $API/api/attempts | jq "[.[] | select(.id == $ATTEMPT)] | length")
+          echo "attempt after restart: $COUNT"
+          test "$COUNT" = "1"
+          docker compose down
+          docker compose up -d
+          for i in $(seq 1 40); do curl -fsS $API/health > /dev/null && break; sleep 3; done
+          TEACHER=$(json -X POST $API/api/auth/login -d "{\"login\":\"teacher\",\"password\":\"Teacher#2026\"}" | jq -r .token)
+          COUNT=$(json -H "Authorization: Bearer $TEACHER" $API/api/attempts | jq "[.[] | select(.id == $ATTEMPT)] | length")
+          echo "attempt after down/up: $COUNT"
+          test "$COUNT" = "1"
+          TOTAL=$(json -H "Authorization: Bearer $TEACHER" $API/api/tests | jq length)
+          echo "tests after second start: $TOTAL"
+          test "$TOTAL" = "4"
+      - name: Logs
+        if: always()
+        run: |
+          docker compose ps || true
+          docker compose logs --tail 40 api || true
+      - name: Cleanup
+        if: always()
+        run: docker compose down -v
