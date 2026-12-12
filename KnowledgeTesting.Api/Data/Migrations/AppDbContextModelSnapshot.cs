@@ -37,14 +37,29 @@ namespace KnowledgeTesting.Api.Data.Migrations
                     b.Property<int>("Correct")
                         .HasColumnType("integer");
 
-                    b.Property<DateTime>("FinishedAt")
+                    b.Property<DateTime?>("FinishedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsFinished")
+                        .HasColumnType("boolean");
 
                     b.Property<double>("Percentage")
                         .HasColumnType("double precision");
 
+                    b.Property<string>("QuestionsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("TestId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("TestTitle")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
 
                     b.Property<int>("Total")
                         .HasColumnType("integer");
@@ -109,6 +124,9 @@ namespace KnowledgeTesting.Api.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -162,7 +180,7 @@ namespace KnowledgeTesting.Api.Data.Migrations
                     b.HasOne("KnowledgeTesting.Api.Data.TestEntity", "Test")
                         .WithMany()
                         .HasForeignKey("TestId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("KnowledgeTesting.Api.Data.UserEntity", "User")
