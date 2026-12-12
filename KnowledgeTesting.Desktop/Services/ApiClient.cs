@@ -23,7 +23,12 @@ public class ApiClient
         http = new HttpClient { BaseAddress = new Uri(baseUrl), Timeout = TimeSpan.FromSeconds(15) };
     }
 
+    public const string SessionExpiredMessage = "Срок действия сессии истёк. Войдите в систему заново.";
+
     public AuthInfo? CurrentUser { get; private set; }
+
+    /// <summary>Возникает, когда токен истёк или сервер отклонил его.</summary>
+    public event Action? SessionExpired;
 
     public async Task<AuthInfo> LoginAsync(string login, string password)
     {
@@ -63,8 +68,11 @@ public class ApiClient
     public Task DeleteTestAsync(int id) =>
         SendAsync<object>(HttpMethod.Delete, $"api/tests/{id}");
 
-    public Task<AttemptResult> SubmitAttemptAsync(int testId, List<int> answers) =>
-        SendAsync<AttemptResult>(HttpMethod.Post, $"api/tests/{testId}/attempts", new { answers });
+    public Task<AttemptStart> StartAttemptAsync(int testId) =>
+        SendAsync<AttemptStart>(HttpMethod.Post, $"api/tests/{testId}/attempts");
+
+    public Task<AttemptResult> FinishAttemptAsync(int attemptId, List<int> answers) =>
+        SendAsync<AttemptResult>(HttpMethod.Post, $"api/attempts/{attemptId}/finish", new { answers });
 
     public Task<List<AttemptRow>> GetMyAttemptsAsync() =>
         SendAsync<List<AttemptRow>>(HttpMethod.Get, "api/attempts/my");
@@ -81,8 +89,22 @@ public class ApiClient
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", info.Token);
     }
 
+    private void ExpireSession()
+    {
+        CurrentUser = null;
+        http.DefaultRequestHeaders.Authorization = null;
+        SessionExpired?.Invoke();
+    }
+
     private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body = null)
     {
+        var hadSession = CurrentUser is not null;
+        if (CurrentUser is { } current && current.ExpiresAt.ToUniversalTime() <= DateTime.UtcNow)
+        {
+            ExpireSession();
+            throw new ApiException(SessionExpiredMessage);
+        }
+
         using var request = new HttpRequestMessage(method, path);
         if (body is not null)
             request.Content = JsonContent.Create(body, options: JsonOptions);
@@ -100,14 +122,33 @@ public class ApiClient
         {
             throw new ApiException("Сервер не ответил вовремя.");
         }
+        catch (InvalidOperationException)
+        {
+            throw new ApiException("Не удалось выполнить запрос. Проверьте адрес API (KT_API_URL).");
+        }
 
         using (response)
         {
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized && hadSession)
+            {
+                ExpireSession();
+                throw new ApiException(SessionExpiredMessage);
+            }
+
             if (!response.IsSuccessStatusCode)
                 throw new ApiException(await ReadErrorAsync(response));
             if (response.StatusCode == System.Net.HttpStatusCode.NoContent)
                 return default!;
-            return (await response.Content.ReadFromJsonAsync<T>(JsonOptions))!;
+
+            try
+            {
+                var result = await response.Content.ReadFromJsonAsync<T>(JsonOptions);
+                return result ?? throw new ApiException("Сервер вернул пустой ответ.");
+            }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException)
+            {
+                throw new ApiException("Сервер вернул некорректный ответ. Проверьте адрес API и версию сервера.");
+            }
         }
     }
 
@@ -128,6 +169,8 @@ public class ApiClient
             System.Net.HttpStatusCode.Unauthorized => "Нужно войти в систему заново.",
             System.Net.HttpStatusCode.Forbidden => "Недостаточно прав для этого действия.",
             System.Net.HttpStatusCode.NotFound => "Запрошенные данные не найдены.",
+            System.Net.HttpStatusCode.TooManyRequests => "Слишком много запросов. Подождите минуту и повторите.",
+            System.Net.HttpStatusCode.ServiceUnavailable => "Сервер временно недоступен. Повторите позже.",
             _ => $"Сервер вернул ошибку {(int)response.StatusCode}."
         };
     }
