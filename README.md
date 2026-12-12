@@ -92,7 +92,7 @@ dotnet publish KnowledgeTesting.Desktop/KnowledgeTesting.Desktop.csproj -c Relea
 
 ```powershell
 $env:KT_API_URL = "https://адрес-сервера"
-.\\KnowledgeTesting.Desktop.exe
+.\KnowledgeTesting.Desktop.exe
 ```
 
 Для сетевого развёртывания на сервере укажите API_BIND=0.0.0.0, поставьте перед API обратный прокси с HTTPS (например Caddy или nginx), включите BEHIND_PROXY=true и REQUIRE_HTTPS=true и укажите в клиенте адрес https://. Клиент предупреждает, если адрес не локальный и без HTTPS.
@@ -115,7 +115,7 @@ $env:KT_TEST_DB = "Host=localhost;Port=5432;Username=postgres;Password=ваш_п
 dotnet test
 ```
 
-После каждого коммита тесты, сборка WPF на Windows и развёртывание через Docker Compose проверяются в GitHub Actions (файл .github/workflows/ci.yml).
+После каждого коммита тесты, сборка WPF на Windows и развёртывание через Docker Compose проверяются в GitHub Actions (файл .github/workflows/ci.yml): автотесты на PostgreSQL 16, сборка и публикация клиента, `docker compose up --build -d`, вход, прохождение теста, сохранность данных после `docker compose restart` и после `down` / `up -d`, отказ запуска с демонстрационными паролями в рабочем режиме.
 
 ## Частые ошибки
 
@@ -127,12 +127,7 @@ dotnet test
 | «Слишком много запросов» | Подождите минуту, или увеличьте RATE_LIMIT_AUTH_PER_MINUTE |
 | «Срок действия сессии истёк» | Войдите заново (токен живёт JWT_LIFETIME_MINUTES) |
 
-## Что проверено и что нет
-
-Проверено в GitHub Actions (запуск CI для коммита a1a0167 завершился успехом): автотесты на PostgreSQL 16, сборка и публикация WPF на Windows, `docker compose up --build -d`, вход, прохождение теста, сохранность данных после `docker compose restart` и после `down` / `up -d`, отказ запуска с демонстрационными паролями в рабочем режиме.
-
-Не проверялось: ручной запуск окна WPF на Windows, подключение клиента с другого компьютера, работа за обратным прокси с HTTPS, резервное копирование и восстановление.
-
 ## Документация
 
+- [Актуальная архитектура](docs/current-architecture.md) и [HTTP-контракты API](docs/api.md).
 - docs/architecture.md, docs/contracts.md, docs/stages/ и docs/coursework/ содержат исторические материалы этапов разработки.
