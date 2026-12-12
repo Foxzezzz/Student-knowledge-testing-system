@@ -8,6 +8,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        App.Api.SessionExpired += () => Dispatcher.Invoke(new Action(ShowLogin));
         ShowLogin();
     }
 
