@@ -1,5 +1,6 @@
 using KnowledgeTesting.Api.Data;
 using KnowledgeTesting.Api.Models;
+using KnowledgeTesting.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,7 @@ public class TestsController : ControllerBase
     public async Task<ActionResult<List<TestSummaryDto>>> GetAll()
     {
         var list = await db.Tests
+            .Where(test => !test.IsArchived)
             .OrderBy(test => test.Id)
             .Select(test => new TestSummaryDto(test.Id, test.Title, test.Description, test.Questions.Count))
             .ToListAsync();
@@ -33,7 +35,7 @@ public class TestsController : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<ActionResult<TestDto>> Get(int id)
     {
-        var test = await db.Tests.Include(item => item.Questions).FirstOrDefaultAsync(item => item.Id == id);
+        var test = await db.Tests.Include(item => item.Questions).FirstOrDefaultAsync(item => item.Id == id && !item.IsArchived);
         if (test is null)
             return NotFound();
 
@@ -48,7 +50,7 @@ public class TestsController : ControllerBase
     [Authorize(Roles = Roles.Teacher)]
     public async Task<ActionResult<TestEditDto>> GetForEdit(int id)
     {
-        var test = await db.Tests.Include(item => item.Questions).FirstOrDefaultAsync(item => item.Id == id);
+        var test = await db.Tests.Include(item => item.Questions).FirstOrDefaultAsync(item => item.Id == id && !item.IsArchived);
         if (test is null)
             return NotFound();
 
@@ -63,7 +65,7 @@ public class TestsController : ControllerBase
     [Authorize(Roles = Roles.Teacher)]
     public async Task<ActionResult<TestSummaryDto>> Create(SaveTestRequest request)
     {
-        var error = Validate(request);
+        var error = InputValidation.ValidateTest(request);
         if (error is not null)
             return BadRequest(new ProblemDetails { Title = error, Status = 400 });
 
@@ -80,47 +82,44 @@ public class TestsController : ControllerBase
     [Authorize(Roles = Roles.Teacher)]
     public async Task<ActionResult<TestSummaryDto>> Update(int id, SaveTestRequest request)
     {
-        var error = Validate(request);
+        var error = InputValidation.ValidateTest(request);
         if (error is not null)
             return BadRequest(new ProblemDetails { Title = error, Status = 400 });
 
-        var test = await db.Tests.Include(item => item.Questions).FirstOrDefaultAsync(item => item.Id == id);
+        var test = await db.Tests.Include(item => item.Questions).FirstOrDefaultAsync(item => item.Id == id && !item.IsArchived);
         if (test is null)
             return NotFound();
 
+        // Попытки хранят собственную копию вопросов, поэтому прежние вопросы можно заменить без потери истории.
         db.Questions.RemoveRange(test.Questions);
         test.Questions = new List<QuestionEntity>();
         Apply(test, request);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new ProblemDetails { Title = "Тест уже изменён другим пользователем. Обновите страницу.", Status = 409 });
+        }
+
         logger.LogInformation("Test updated: testId={TestId}, questions={Count}", test.Id, test.Questions.Count);
         return new TestSummaryDto(test.Id, test.Title, test.Description, test.Questions.Count);
     }
 
+    /// <summary>Удаление теста архивирует его: результаты студентов остаются доступны.</summary>
     [HttpDelete("{id:int}")]
     [Authorize(Roles = Roles.Teacher)]
     public async Task<IActionResult> Delete(int id)
     {
-        var test = await db.Tests.FindAsync(id);
+        var test = await db.Tests.FirstOrDefaultAsync(item => item.Id == id && !item.IsArchived);
         if (test is null)
             return NotFound();
 
-        db.Tests.Remove(test);
+        test.IsArchived = true;
         await db.SaveChangesAsync();
-        logger.LogInformation("Test deleted: testId={TestId}", id);
+        logger.LogInformation("Test archived: testId={TestId}", id);
         return NoContent();
-    }
-
-    private static string? Validate(SaveTestRequest request)
-    {
-        for (var i = 0; i < request.Questions.Count; i++)
-        {
-            var question = request.Questions[i];
-            if (question.Options.Any(string.IsNullOrWhiteSpace))
-                return $"Вопрос {i + 1}: варианты ответа не должны быть пустыми";
-            if (question.CorrectOptionIndex < 0 || question.CorrectOptionIndex >= question.Options.Count)
-                return $"Вопрос {i + 1}: правильный вариант выходит за границы списка";
-        }
-        return null;
     }
 
     private static void Apply(TestEntity test, SaveTestRequest request)
@@ -135,7 +134,7 @@ public class TestsController : ControllerBase
                 Position = position++,
                 Text = item.Text.Trim(),
                 Options = item.Options.Select(option => option.Trim()).ToArray(),
-                CorrectOptionIndex = item.CorrectOptionIndex
+                CorrectOptionIndex = item.CorrectOptionIndex!.Value
             });
         }
     }

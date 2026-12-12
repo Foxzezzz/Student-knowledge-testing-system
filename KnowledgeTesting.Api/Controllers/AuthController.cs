@@ -2,12 +2,15 @@ using KnowledgeTesting.Api.Data;
 using KnowledgeTesting.Api.Models;
 using KnowledgeTesting.Api.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace KnowledgeTesting.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
+[EnableRateLimiting("auth")]
 public class AuthController : ControllerBase
 {
     private readonly AppDbContext db;
@@ -26,11 +29,15 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest request)
     {
-        var login = request.Login.Trim().ToLowerInvariant();
+        var error = InputValidation.ValidateLogin(request);
+        if (error is not null)
+            return BadRequest(new ProblemDetails { Title = error, Status = 400 });
+
+        var login = InputValidation.NormalizeLogin(request.Login);
         var user = await db.Users.FirstOrDefaultAsync(item => item.Login == login);
         if (user is null || !hasher.Verify(request.Password, user.PasswordHash))
         {
-            logger.LogWarning("Login failed: login={Login}", login);
+            logger.LogWarning("Login failed");
             return Unauthorized(new ProblemDetails { Title = "Неверный логин или пароль", Status = 401 });
         }
 
@@ -41,9 +48,13 @@ public class AuthController : ControllerBase
     [HttpPost("register")]
     public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request)
     {
-        var login = request.Login.Trim().ToLowerInvariant();
+        var error = InputValidation.ValidateRegistration(request);
+        if (error is not null)
+            return BadRequest(new ProblemDetails { Title = error, Status = 400 });
+
+        var login = InputValidation.NormalizeLogin(request.Login);
         if (await db.Users.AnyAsync(item => item.Login == login))
-            return Conflict(new ProblemDetails { Title = "Логин уже занят", Status = 409 });
+            return LoginTaken();
 
         var user = new UserEntity
         {
@@ -53,10 +64,23 @@ public class AuthController : ControllerBase
             Role = Roles.Student
         };
         db.Users.Add(user);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Параллельная регистрация с тем же логином успела раньше: уникальный индекс не даёт создать дубль.
+            db.Entry(user).State = EntityState.Detached;
+            return LoginTaken();
+        }
+
         logger.LogInformation("User registered: userId={UserId}", user.Id);
         return Ok(BuildResponse(user));
     }
+
+    private ConflictObjectResult LoginTaken() =>
+        Conflict(new ProblemDetails { Title = "Логин уже занят", Status = 409 });
 
     private AuthResponse BuildResponse(UserEntity user)
     {
