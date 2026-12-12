@@ -21,6 +21,8 @@ public record TestEdit(int Id, string Title, string Description, List<QuestionEd
 
 public record SaveTestRequest(string Title, string? Description, List<QuestionEdit> Questions);
 
+public record AttemptStart(int AttemptId, TestDetails Test);
+
 public record AnswerReview(int QuestionId, string QuestionText, int SelectedIndex, int CorrectIndex, bool IsCorrect);
 
 public record AttemptResult(
