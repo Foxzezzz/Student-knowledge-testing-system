@@ -23,14 +23,20 @@ services:
     environment:
       ConnectionStrings__Default: Host=db;Port=5432;Database=knowledge_testing;Username=postgres;Password=${POSTGRES_PASSWORD}
       Jwt__Key: ${JWT_KEY:?Укажите JWT_KEY в файле .env}
+      Jwt__LifetimeMinutes: ${JWT_LIFETIME_MINUTES:-480}
       Seed__Teacher__Login: ${SEED_TEACHER_LOGIN:-}
       Seed__Teacher__Password: ${SEED_TEACHER_PASSWORD:-}
       Seed__Teacher__FullName: ${SEED_TEACHER_NAME:-Преподаватель}
       Seed__Student__Login: ${SEED_STUDENT_LOGIN:-}
       Seed__Student__Password: ${SEED_STUDENT_PASSWORD:-}
       Seed__Student__FullName: ${SEED_STUDENT_NAME:-Студент}
+      Seed__AllowDemoCredentials: ${SEED_ALLOW_DEMO:-false}
+      RateLimit__AuthPermitPerMinute: ${RATE_LIMIT_AUTH_PER_MINUTE:-10}
+      RateLimit__GeneralPermitPerMinute: ${RATE_LIMIT_GENERAL_PER_MINUTE:-300}
+      Security__BehindProxy: ${BEHIND_PROXY:-false}
+      Security__RequireHttps: ${REQUIRE_HTTPS:-false}
     ports:
-      - "5080:8080"
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-5080}:8080"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
       interval: 10s
